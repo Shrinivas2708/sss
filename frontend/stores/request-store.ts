@@ -132,7 +132,7 @@ const createNewTab = (): ApiRequestTab => ({
   id: crypto.randomUUID(),
   name: "Untitled Request",
   method: "GET",
-  url: "https://apilab.shriii.xyz/api/echo",
+  url: "http://localhost:4000/api/echo",
   reqMode: "browser",
   queryParams: [
     {
@@ -195,7 +195,7 @@ export const useRequestStore = create<RequestState>()(
         {
           id: "g1",
           key: "baseUrl",
-          value: "http://localhost:3000",
+          value: "http://localhost:4000",
           enabled: true,
         },
       ],

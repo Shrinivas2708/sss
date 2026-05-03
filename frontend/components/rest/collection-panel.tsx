@@ -8,11 +8,9 @@ import {
   Search,
   ChevronRight,
   Trash,
-  FileCode,
   FolderPlus,
   FolderTree,
   History,
-  Clock,
   CodeIcon,
 } from "lucide-react";
 import { Button } from "../ui/button";
@@ -66,8 +64,7 @@ export default function CollectionsPanel() {
   >("collections");
 
   return (
-    <div className="flex h-full w-full  text-foreground border-l border-border/40">
-      {/* 1. Left Icon Strip */}
+    <div className="flex h-full w-full text-foreground border-l border-border/40">
       <div className="w-10 flex flex-col items-center py-4 border-r border-border/40 gap-4 bg-muted/5">
         <button
           onClick={() => setActiveView("collections")}
@@ -133,23 +130,16 @@ function CollectionTree() {
   const fetchData = async () => {
     if (!session) return;
     try {
-      // FILTER: Only fetch REST collections
-      const res = await collectionsApi.getAll("REST");
-      if (res.ok) {
-        const flatData = await res.json();
-        const tree = buildTree(flatData);
-        setCollections(tree);
-      }
+      const flatData = await collectionsApi.getAll("REST");
+      const tree = buildTree(flatData);
+      setCollections(tree);
     } catch (e) {
       console.error(e);
     }
   };
 
   useEffect(() => {
-    function load() {
-      fetchData();
-    }
-    load();
+    fetchData();
   }, [session]);
 
   const openCreateDialog = (parentId: string | null = null) => {
@@ -160,28 +150,23 @@ function CollectionTree() {
 
   const handleCreateFolder = async () => {
     if (!newFolderName.trim()) return;
-    await fetch("/api/collections", {
-      method: "POST",
-      body: JSON.stringify({
-        name: newFolderName,
-        parentId: targetParentId,
-        requests: [],
-        type: "REST",
-      }),
-    });
+    try {
+      await collectionsApi.create(newFolderName, targetParentId, "REST");
+    } catch (e) {
+      console.error(e);
+    }
     setCreateDialogOpen(false);
     fetchData();
   };
 
   const handleDeleteCollection = async (id: string) => {
-    if (
-      !confirm(
-        "Are you sure? This will delete the folder and all requests inside."
-      )
-    )
-      return;
-    await fetch(`/api/collections?id=${id}`, { method: "DELETE" });
-    fetchData();
+    if (!confirm("Are you sure? This will delete the folder and all requests inside.")) return;
+    try {
+      await collectionsApi.delete(id);
+      fetchData();
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const loadRequest = (req: any, collectionId: string) => {
@@ -212,12 +197,7 @@ function CollectionTree() {
     <div className="flex flex-col h-full">
       <div className="px-4 py-3 text-xs text-muted-foreground flex items-center justify-between border-b border-border/40">
         <span className="font-semibold text-foreground">Collections</span>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6"
-          onClick={() => openCreateDialog(null)}
-        >
+        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => openCreateDialog(null)}>
           <Plus size={14} />
         </Button>
       </div>
@@ -263,12 +243,7 @@ function CollectionTree() {
             />
           </div>
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setCreateDialogOpen(false)}
-            >
-              Cancel
-            </Button>
+            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleCreateFolder}>Create</Button>
           </DialogFooter>
         </DialogContent>
@@ -283,20 +258,9 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
   return (
     <div className="pl-2 border-l border-transparent hover:border-border/50 transition-colors">
       <div className="flex items-center group justify-between py-1 px-2 rounded-md hover:bg-muted/10 cursor-pointer">
-        <div
-          className="flex items-center gap-2 overflow-hidden flex-1"
-          onClick={() => setIsOpen(!isOpen)}
-        >
-          <ChevronRight
-            size={12}
-            className={`text-muted-foreground transition-transform ${
-              isOpen ? "rotate-90" : ""
-            }`}
-          />
-          <Folder
-            size={14}
-            className="text-amber-500 fill-amber-500/10 shrink-0"
-          />
+        <div className="flex items-center gap-2 overflow-hidden flex-1" onClick={() => setIsOpen(!isOpen)}>
+          <ChevronRight size={12} className={`text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+          <Folder size={14} className="text-amber-500 fill-amber-500/10 shrink-0" />
           <span className="text-sm truncate text-muted-foreground group-hover:text-foreground transition-colors">
             {item.name}
           </span>
@@ -304,11 +268,7 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-5 w-5 opacity-0 group-hover:opacity-100"
-            >
+            <Button variant="ghost" size="icon" className="h-5 w-5 opacity-0 group-hover:opacity-100">
               <MoreVertical size={12} />
             </Button>
           </DropdownMenuTrigger>
@@ -316,10 +276,7 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
             <DropdownMenuItem onClick={() => onCreateSub(item._id)}>
               <FolderPlus size={12} className="mr-2" /> New Folder
             </DropdownMenuItem>
-            <DropdownMenuItem
-              className="text-red-500 focus:text-red-500"
-              onClick={() => onDelete(item._id)}
-            >
+            <DropdownMenuItem className="text-red-500 focus:text-red-500" onClick={() => onDelete(item._id)}>
               <Trash size={12} className="mr-2" /> Delete
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -329,13 +286,7 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
       {isOpen && (
         <div className="ml-2 border-l border-border/30 pl-1 mt-1">
           {item.children?.map((child: any) => (
-            <CollectionItem
-              key={child._id}
-              item={child}
-              onCreateSub={onCreateSub}
-              onLoadReq={onLoadReq}
-              onDelete={onDelete}
-            />
+            <CollectionItem key={child._id} item={child} onCreateSub={onCreateSub} onLoadReq={onLoadReq} onDelete={onDelete} />
           ))}
           {item.requests?.map((req: any, i: number) => (
             <div
@@ -343,17 +294,11 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
               onClick={() => onLoadReq(req, item._id)}
               className="flex items-center gap-2 py-1.5 px-6 rounded-md hover:bg-muted/20 cursor-pointer group"
             >
-              <span
-                className={`text-[9px] font-bold w-7 text-right ${
-                  req.method === "GET"
-                    ? "text-emerald-500"
-                    : req.method === "POST"
-                    ? "text-blue-500"
-                    : req.method === "DELETE"
-                    ? "text-red-500"
-                    : "text-orange-500"
-                }`}
-              >
+              <span className={`text-[9px] font-bold w-7 text-right ${
+                req.method === "GET" ? "text-emerald-500" :
+                req.method === "POST" ? "text-blue-500" :
+                req.method === "DELETE" ? "text-red-500" : "text-orange-500"
+              }`}>
                 {req.method}
               </span>
               <span className="text-xs text-muted-foreground group-hover:text-foreground truncate">
@@ -362,9 +307,7 @@ function CollectionItem({ item, onCreateSub, onLoadReq, onDelete }: any) {
             </div>
           ))}
           {!item.children?.length && !item.requests?.length && (
-            <div className="py-2 text-[10px] text-muted-foreground/50 text-center">
-              Empty Folder
-            </div>
+            <div className="py-2 text-[10px] text-muted-foreground/50 text-center">Empty Folder</div>
           )}
         </div>
       )}

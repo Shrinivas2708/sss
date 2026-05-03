@@ -26,6 +26,8 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import ScriptEditor from "./script-editor";
+import { historyApi, collectionsApi, proxyApi } from "@/lib/api-client";
+
 const HTTP_METHODS = [
   { type: "GET", color: "text-green-500 " },
   { type: "POST", color: "text-blue-500 " },
@@ -71,6 +73,8 @@ const POST_REQ_SNIPPETS = [
   },
 ];
 
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
+
 function RequestPanel() {
   const { data: session } = useSession();
   const store = useRequestStore();
@@ -102,6 +106,7 @@ function RequestPanel() {
     });
     return Object.fromEntries(map);
   };
+
   const runScript = (script: string, context: any) => {
     try {
       if (!script || script.trim() === "") return;
@@ -125,14 +130,12 @@ function RequestPanel() {
           vars.find((v) => v.key === key && v.enabled)?.value,
         set: (key: string, value: string) => {
           const idx = vars.findIndex((v) => v.key === key);
-          if (idx > -1) {
-            vars[idx] = { ...vars[idx], value, enabled: true };
-          } else {
+          if (idx > -1) vars[idx] = { ...vars[idx], value, enabled: true };
+          else
             vars.push({ id: crypto.randomUUID(), key, value, enabled: true });
-          }
         },
       },
-      response: response,
+      response,
     });
 
     if (activeTab.preRequestScript) {
@@ -142,33 +145,38 @@ function RequestPanel() {
 
     const variableMap = getMergedVariables(currentTabVars);
     const url = replaceVariables(activeTab.url, variableMap);
-    const headers = activeTab.headers || [];
-    const queryParams = activeTab.queryParams || [];
-
+    const reqHeaders = activeTab.headers || [];
+    const reqQueryParams = activeTab.queryParams || [];
     const controller = new AbortController();
     abortRef.current = controller;
     const startTime = performance.now();
 
     try {
-      const headerObj = headers.reduce((acc, curr) => {
-        if (curr.enabled && curr.key) {
-          acc[replaceVariables(curr.key, variableMap)] = replaceVariables(
-            curr.value,
-            variableMap
-          );
-        }
-        return acc;
-      }, {} as Record<string, string>);
+      const headerObj = reqHeaders.reduce(
+        (acc, curr) => {
+          if (curr.enabled && curr.key) {
+            acc[replaceVariables(curr.key, variableMap)] = replaceVariables(
+              curr.value,
+              variableMap,
+            );
+          }
+          return acc;
+        },
+        {} as Record<string, string>,
+      );
 
-      const paramObj = queryParams.reduce((acc, curr) => {
-        if (curr.enabled && curr.key) {
-          acc[replaceVariables(curr.key, variableMap)] = replaceVariables(
-            curr.value,
-            variableMap
-          );
-        }
-        return acc;
-      }, {} as Record<string, string>);
+      const paramObj = reqQueryParams.reduce(
+        (acc, curr) => {
+          if (curr.enabled && curr.key) {
+            acc[replaceVariables(curr.key, variableMap)] = replaceVariables(
+              curr.value,
+              variableMap,
+            );
+          }
+          return acc;
+        },
+        {} as Record<string, string>,
+      );
 
       const auth = activeTab.auth || { type: "none" };
       if (
@@ -177,10 +185,8 @@ function RequestPanel() {
           auth.type === "jwt") &&
         auth.token
       ) {
-        headerObj["Authorization"] = `Bearer ${replaceVariables(
-          auth.token,
-          variableMap
-        )}`;
+        headerObj["Authorization"] =
+          `Bearer ${replaceVariables(auth.token, variableMap)}`;
       } else if (auth.type === "basic" && auth.username) {
         const u = replaceVariables(auth.username, variableMap);
         const p = replaceVariables(auth.password || "", variableMap);
@@ -203,9 +209,8 @@ function RequestPanel() {
             const base64Data = activeTab.binaryFile.split(",")[1];
             const binaryString = atob(base64Data);
             const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
+            for (let i = 0; i < binaryString.length; i++)
               bytes[i] = binaryString.charCodeAt(i);
-            }
             finalBody = new Blob([bytes], { type: "application/octet-stream" });
           } else {
             finalBody = activeTab.binaryFile;
@@ -215,12 +220,11 @@ function RequestPanel() {
             delete headerObj["Content-Type"];
             const formData = new FormData();
             (activeTab.bodyParams || []).forEach((p) => {
-              if (p.enabled && p.key) {
+              if (p.enabled && p.key)
                 formData.append(
                   replaceVariables(p.key, variableMap),
-                  replaceVariables(p.value, variableMap)
+                  replaceVariables(p.value, variableMap),
                 );
-              }
             });
             finalBody = formData;
           } else {
@@ -229,12 +233,11 @@ function RequestPanel() {
         } else if (bodyType === "x-www-form-urlencoded") {
           const params = new URLSearchParams();
           (activeTab.bodyParams || []).forEach((p) => {
-            if (p.enabled && p.key) {
+            if (p.enabled && p.key)
               params.append(
                 replaceVariables(p.key, variableMap),
-                replaceVariables(p.value, variableMap)
+                replaceVariables(p.value, variableMap),
               );
-            }
           });
           finalBody = params.toString();
         }
@@ -250,30 +253,15 @@ function RequestPanel() {
       let resBase64 = "";
 
       if (reqMode === "proxy") {
-        const proxyBody =
-          bodyType === "json" || bodyType === "text" || bodyType === "xml"
-            ? finalBody
-            : finalBody;
-
-        const res = await fetch("/api/proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            url,
-            method,
-            headers: headerObj,
-            params: paramObj,
-            body: proxyBody,
-          }),
-          signal: abortRef.current.signal,
-          keepalive: true,
+        // Use Express proxy endpoint
+        const data = await proxyApi.send({
+          url,
+          method,
+          headers: headerObj,
+          params: paramObj,
+          body: finalBody,
         });
 
-        if (!res.ok) {
-          const errData = await res.json();
-          throw new Error(errData.error || "Proxy request failed");
-        }
-        const data = await res.json();
         resData = data.data;
         resStatus = data.status;
         resStatusText = data.statusText;
@@ -285,7 +273,7 @@ function RequestPanel() {
       } else {
         const full = new URL(url);
         Object.entries(paramObj).forEach(([k, v]) =>
-          full.searchParams.set(k, v as string)
+          full.searchParams.set(k, v as string),
         );
 
         const res = await fetch(full.toString(), {
@@ -317,11 +305,9 @@ function RequestPanel() {
         } else {
           const text = await res.text();
           try {
-            if (resContentType.includes("application/json")) {
-              resData = JSON.parse(text);
-            } else {
-              resData = text;
-            }
+            resData = resContentType.includes("application/json")
+              ? JSON.parse(text)
+              : text;
           } catch {
             resData = text;
           }
@@ -338,7 +324,7 @@ function RequestPanel() {
         };
         runScript(
           activeTab.postRequestScript,
-          createSandbox(currentTabVars, scriptResponse)
+          createSandbox(currentTabVars, scriptResponse),
         );
         store.setVariables(currentTabVars);
       }
@@ -354,21 +340,23 @@ function RequestPanel() {
         size: resBase64
           ? resBase64.length
           : typeof resData === "string"
-          ? resData.length
-          : JSON.stringify(resData || "").length,
+            ? resData.length
+            : JSON.stringify(resData || "").length,
         time: resTime,
       });
 
+      // Save history
       if (session) {
-        await fetch("/api/history", {
-          method: "POST",
-          body: JSON.stringify({
+        try {
+          await historyApi.add({
             method,
             url,
             status: resStatus,
             duration: resTime,
-          }),
-        });
+          });
+        } catch (e) {
+          console.error(e);
+        }
       } else {
         const newItem = {
           method,
@@ -378,7 +366,7 @@ function RequestPanel() {
           date: new Date().toISOString(),
         };
         const existing = JSON.parse(
-          localStorage.getItem("apilab_history") || "[]"
+          localStorage.getItem("apilab_history") || "[]",
         );
         const updated = [newItem, ...existing].slice(0, 50);
         localStorage.setItem("apilab_history", JSON.stringify(updated));
@@ -402,40 +390,31 @@ function RequestPanel() {
 
   const handleSave = async () => {
     if (!activeTab) return;
-
     if (activeTab.savedId && activeTab.collectionId) {
       setIsSaving(true);
       try {
-        const res = await fetch("/api/collections", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            collectionId: activeTab.collectionId,
-            requestId: activeTab.savedId,
-            request: {
-              name: activeTab.name,
-              method: activeTab.method,
-              url: activeTab.url,
-              headers: activeTab.headers,
-              body: activeTab.body,
-              bodyType: activeTab.bodyType,
-              auth: activeTab.auth,
-              params: activeTab.queryParams,
-              preRequestScript: activeTab.preRequestScript,
-              postRequestScript: activeTab.postRequestScript,
-              variables: activeTab.variables,
-            },
-          }),
-        });
-        if (res.ok) {
-          store.markAsSaved(
-            activeTab.savedId,
-            activeTab.collectionId,
-            activeTab.name
-          );
-        } else {
-          console.error("Save failed");
-        }
+        await collectionsApi.saveRequest(
+          activeTab.collectionId,
+          {
+            name: activeTab.name,
+            method: activeTab.method,
+            url: activeTab.url,
+            headers: activeTab.headers,
+            body: activeTab.body,
+            bodyType: activeTab.bodyType,
+            auth: activeTab.auth,
+            params: activeTab.queryParams,
+            preRequestScript: activeTab.preRequestScript,
+            postRequestScript: activeTab.postRequestScript,
+            variables: activeTab.variables,
+          },
+          activeTab.savedId,
+        );
+        store.markAsSaved(
+          activeTab.savedId,
+          activeTab.collectionId,
+          activeTab.name,
+        );
       } catch (e) {
         console.error(e);
       } finally {
@@ -450,11 +429,12 @@ function RequestPanel() {
     HTTP_METHODS.find((m) => m.type === method)?.color || "";
 
   if (!activeTab) return <div className="p-4">No Active Tab</div>;
+
   return (
     <div className="flex flex-col h-full min-h-0 bg-background">
       <TabBar />
 
-      <div className="block md:flex gap-2 space-y-2 md:space-y-0 p-2  items-center flex-col md:flex-row">
+      <div className="block md:flex gap-2 space-y-2 md:space-y-0 p-2 items-center flex-col md:flex-row">
         <div className="flex gap-2 md:w-[90%]">
           <Select value={method} onValueChange={store.setMethod}>
             <SelectTrigger
@@ -476,14 +456,17 @@ function RequestPanel() {
           </Select>
 
           <Input
-            className="flex-1 font-mono "
+            className="flex-1 font-mono"
             placeholder="Enter URL"
             value={replaceVariables(
               activeTab.url,
-              activeTab.variables.reduce((acc, curr) => {
-                if (curr.enabled) acc[curr.key] = curr.value;
-                return acc;
-              }, {} as Record<string, string>)
+              activeTab.variables.reduce(
+                (acc, curr) => {
+                  if (curr.enabled) acc[curr.key] = curr.value;
+                  return acc;
+                },
+                {} as Record<string, string>,
+              ),
             )}
             onChange={(e) => store.setUrl(e.target.value)}
           />
@@ -624,7 +607,6 @@ function RequestPanel() {
           <TabsContent value="auth" className="mt-0 h-full tab-fade">
             <AuthPanel />
           </TabsContent>
-
           <TabsContent value="vars" className="mt-0 h-full tab-fade">
             <div className="p-2 h-full flex flex-col">
               <p className="text-xs text-muted-foreground p-2">
@@ -639,22 +621,20 @@ function RequestPanel() {
               </div>
             </div>
           </TabsContent>
-
           <TabsContent value="prereq" className="mt-0 h-full tab-fade">
             <ScriptEditor
               value={activeTab.preRequestScript || ""}
               onChange={(val) => store.setPreRequestScript(val)}
               snippets={PRE_REQ_SNIPPETS}
-              helpText="Pre-request scripts are written in JavaScript and run before the request is sent. Use them to set variables, generate timestamps, or signatures."
+              helpText="Pre-request scripts are written in JavaScript and run before the request is sent."
             />
           </TabsContent>
-
           <TabsContent value="postreq" className="mt-0 h-full tab-fade">
             <ScriptEditor
               value={activeTab.postRequestScript || ""}
               onChange={(val) => store.setPostRequestScript(val)}
               snippets={POST_REQ_SNIPPETS}
-              helpText="Post-request scripts run after the response is received. Use them to validate status codes, check response bodies, or save tokens."
+              helpText="Post-request scripts run after the response is received."
             />
           </TabsContent>
         </div>

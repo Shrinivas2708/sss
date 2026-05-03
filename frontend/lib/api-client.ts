@@ -105,7 +105,7 @@ export const collectionsApi = {
     request<{ success: boolean }>("/collections", { method: "DELETE", params: { id } }),
 
   saveRequest: (collectionId: string, request: any, requestId?: string) =>
-    request<any>("/collections", {
+    request<{ success: boolean }>("/collections", {
       method: "PUT",
       body: JSON.stringify({ collectionId, requestId, request }),
     }),

@@ -1,12 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Folder, Search, ChevronRight, Play, Plus, FolderPlus, Trash, MoreVertical } from "lucide-react";
+import {
+  Folder,
+  Search,
+  ChevronRight,
+  Play,
+  Plus,
+  FolderPlus,
+  Trash,
+  MoreVertical,
+} from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useSession } from "@/lib/auth-context";
 import { useGraphqlStore } from "@/stores/graphql-store";
-import { Button } from "@/components/ui/button"; 
+import { api } from "@/lib/api-client";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +34,7 @@ import {
 interface CollectionType {
   _id: string;
   name: string;
-  parentId: string | null; 
+  parentId: string | null;
   requests: any[];
   children?: CollectionType[];
 }
@@ -37,13 +47,14 @@ export default function GraphQlCollectionPanel() {
   const [newFolderName, setNewFolderName] = useState("");
   const [targetParentId, setTargetParentId] = useState<string | null>(null);
 
-  const { addTab, updateActiveTab, localCollections, createLocalCollection } = useGraphqlStore();
+  const { addTab, updateActiveTab, localCollections, createLocalCollection } =
+    useGraphqlStore();
 
   const fetchData = async () => {
     if (session) {
       try {
-        const res = await fetch("/api/collections?type=GRAPHQL");
-        if (res.ok) setCollections(await res.json());
+        const data = await api.collections.getAll("GRAPHQL");
+        setCollections(data);
       } catch (e) {
         console.error(e);
       }
@@ -53,10 +64,10 @@ export default function GraphQlCollectionPanel() {
   };
 
   useEffect(() => {
-    function fetch(){
+    function fetch() {
       fetchData();
     }
-    fetch()
+    fetch();
   }, [session, localCollections]);
 
   const openCreateDialog = (parentId: string | null = null) => {
@@ -70,15 +81,7 @@ export default function GraphQlCollectionPanel() {
 
     if (session) {
       try {
-        await fetch("/api/collections", {
-          method: "POST",
-          body: JSON.stringify({
-            name: newFolderName,
-            parentId: targetParentId,
-            requests: [],
-            type: "GRAPHQL" 
-          }),
-        });
+        await api.collections.create(newFolderName, targetParentId, "GRAPHQL");
       } catch (e) {
         console.error(e);
       }
@@ -91,13 +94,18 @@ export default function GraphQlCollectionPanel() {
   };
 
   const handleDeleteCollection = async (id: string) => {
-    if (!confirm("Are you sure? This will delete the folder and all requests inside.")) return;
-    
+    if (
+      !confirm(
+        "Are you sure? This will delete the folder and all requests inside.",
+      )
+    )
+      return;
+
     if (session) {
-        await fetch(`/api/collections?id=${id}`, { method: "DELETE" });
-        fetchData();
+      await api.collections.delete(id);
+      fetchData();
     } else {
-        console.log("Local delete not implemented in this snippet");
+      console.log("Local delete not implemented in this snippet");
     }
   };
 
@@ -111,8 +119,12 @@ export default function GraphQlCollectionPanel() {
         try {
           const parsed = JSON.parse(req.body);
           q = parsed.query;
-          v = parsed.variables ? JSON.stringify(parsed.variables, null, 2) : "{}";
-        } catch (e) { /* ignore */ }
+          v = parsed.variables
+            ? JSON.stringify(parsed.variables, null, 2)
+            : "{}";
+        } catch (e) {
+          /* ignore */
+        }
       }
 
       updateActiveTab({
@@ -121,13 +133,15 @@ export default function GraphQlCollectionPanel() {
         headers: req.headers,
         query: q || "",
         variables: v || "{}",
-        auth: req.auth || { type: 'none' },
-        isDirty: false
+        auth: req.auth || { type: "none" },
+        isDirty: false,
       });
     }, 50);
   };
 
-  const filtered = collections.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filtered = collections.filter((c) =>
+    c.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -157,14 +171,18 @@ export default function GraphQlCollectionPanel() {
 
       <ScrollArea className="flex-1">
         <div className="p-1 space-y-0.5">
-          {filtered.length === 0 && <div className="p-4 text-center text-xs text-muted-foreground">No collections</div>}
+          {filtered.length === 0 && (
+            <div className="p-4 text-center text-xs text-muted-foreground">
+              No collections
+            </div>
+          )}
           {filtered.map((col) => (
-            <CollectionItem 
-                key={col._id} 
-                item={col} 
-                onLoadReq={loadRequest}
-                onCreateSub={openCreateDialog}
-                onDelete={handleDeleteCollection} 
+            <CollectionItem
+              key={col._id}
+              item={col}
+              onLoadReq={loadRequest}
+              onCreateSub={openCreateDialog}
+              onDelete={handleDeleteCollection}
             />
           ))}
         </div>
@@ -185,7 +203,12 @@ export default function GraphQlCollectionPanel() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
+            <Button
+              variant="outline"
+              onClick={() => setCreateDialogOpen(false)}
+            >
+              Cancel
+            </Button>
             <Button onClick={handleCreateFolder}>Create</Button>
           </DialogFooter>
         </DialogContent>
@@ -204,8 +227,14 @@ function CollectionItem({ item, onLoadReq, onCreateSub, onDelete }: any) {
           className="flex items-center gap-2 overflow-hidden flex-1"
           onClick={() => setIsOpen(!isOpen)}
         >
-          <ChevronRight size={12} className={`text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
-          <Folder size={14} className="text-amber-500 fill-amber-500/10 shrink-0" />
+          <ChevronRight
+            size={12}
+            className={`text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`}
+          />
+          <Folder
+            size={14}
+            className="text-amber-500 fill-amber-500/10 shrink-0"
+          />
           <span className="text-sm truncate text-muted-foreground group-hover:text-foreground transition-colors">
             {item.name}
           </span>
@@ -213,7 +242,11 @@ function CollectionItem({ item, onLoadReq, onCreateSub, onDelete }: any) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-5 w-5 opacity-0 group-hover:opacity-100">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-5 w-5 opacity-0 group-hover:opacity-100"
+            >
               <MoreVertical size={12} />
             </Button>
           </DropdownMenuTrigger>
@@ -221,7 +254,10 @@ function CollectionItem({ item, onLoadReq, onCreateSub, onDelete }: any) {
             <DropdownMenuItem onClick={() => onCreateSub(item._id)}>
               <FolderPlus size={12} className="mr-2" /> New Folder
             </DropdownMenuItem>
-            <DropdownMenuItem className="text-red-500 focus:text-red-500" onClick={() => onDelete(item._id)}>
+            <DropdownMenuItem
+              className="text-red-500 focus:text-red-500"
+              onClick={() => onDelete(item._id)}
+            >
               <Trash size={12} className="mr-2" /> Delete
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -230,14 +266,13 @@ function CollectionItem({ item, onLoadReq, onCreateSub, onDelete }: any) {
 
       {isOpen && (
         <div className="ml-2 border-l border-border/30 pl-1 mt-1">
-         
           {item.children?.map((child: any) => (
-            <CollectionItem 
-                key={child._id} 
-                item={child} 
-                onLoadReq={onLoadReq} 
-                onCreateSub={onCreateSub} 
-                onDelete={onDelete} 
+            <CollectionItem
+              key={child._id}
+              item={child}
+              onLoadReq={onLoadReq}
+              onCreateSub={onCreateSub}
+              onDelete={onDelete}
             />
           ))}
 
@@ -247,16 +282,24 @@ function CollectionItem({ item, onLoadReq, onCreateSub, onDelete }: any) {
               onClick={() => onLoadReq(req)}
               className="flex items-center gap-2 py-1.5 px-4 rounded-md hover:bg-muted/20 cursor-pointer group"
             >
-              <span className="text-[9px] font-bold text-pink-500 w-6 text-right">GQL</span>
+              <span className="text-[9px] font-bold text-pink-500 w-6 text-right">
+                GQL
+              </span>
               <span className="text-xs text-muted-foreground group-hover:text-foreground truncate flex-1">
                 {req.name}
               </span>
-              <Play size={10} className="opacity-0 group-hover:opacity-100 text-green-500" />
+              <Play
+                size={10}
+                className="opacity-0 group-hover:opacity-100 text-green-500"
+              />
             </div>
           ))}
-          {!item.children?.length && (!item.requests || item.requests.length === 0) && (
-            <div className="text-[10px] text-muted-foreground/40 pl-6 py-1">Empty</div>
-          )}
+          {!item.children?.length &&
+            (!item.requests || item.requests.length === 0) && (
+              <div className="text-[10px] text-muted-foreground/40 pl-6 py-1">
+                Empty
+              </div>
+            )}
         </div>
       )}
     </div>

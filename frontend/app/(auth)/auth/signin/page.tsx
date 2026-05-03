@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import React, { useState } from "react";
 
 export default function SignIn() {
@@ -42,13 +43,21 @@ export default function SignIn() {
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email Address</Label>
-            <Input placeholder="Enter email" type="email" id="email"
-              onChange={(e) => setEmail(e.target.value)} />
+            <Input
+              placeholder="Enter email"
+              type="email"
+              id="email"
+              onChange={(e) => setEmail(e.target.value)}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="password">Password</Label>
-            <Input placeholder="**********" type="password" id="password"
-              onChange={(e) => setPassword(e.target.value)} />
+            <Input
+              placeholder="**********"
+              type="password"
+              id="password"
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </div>
           {error && <p className="text-xs text-red-500 text-center">{error}</p>}
           <Button disabled={loading} type="submit">
@@ -56,6 +65,15 @@ export default function SignIn() {
           </Button>
         </div>
       </form>
+      <div className="text-center text-xs text-muted-foreground">
+        Don't have an account?{" "}
+        <Link
+          href="/auth/register"
+          className="text-foreground hover:underline font-semibold"
+        >
+          Sign up
+        </Link>
+      </div>
     </div>
   );
 }

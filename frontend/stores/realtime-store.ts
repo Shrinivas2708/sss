@@ -46,7 +46,7 @@ interface RealtimeState {
   setActiveProtocol: (protocol: Protocol) => void;
   updateConnection: (
     protocol: Protocol,
-    data: Partial<RealtimeConnection>
+    data: Partial<RealtimeConnection>,
   ) => void;
 
   // Connection Management
@@ -61,12 +61,12 @@ const createDefaultConnection = (protocol: Protocol): RealtimeConnection => ({
   protocol,
   url:
     protocol === "websocket"
-      ? "wss://echo-server-apilab.onrender.com/ws"
+      ? "ws://localhost:5002"
       : protocol === "sse"
-      ? "https://apilab.shriii.xyz/api/echo/sse"
-      : protocol === "socketio"
-      ? "https://echo-server-apilab.onrender.com"
-      : "wss://test.mosquitto.org:8081",
+        ? "http://localhost:5000/api/sse/stream"
+        : protocol === "socketio"
+          ? "http://localhost:5003"
+          : "wss://test.mosquitto.org:8081",
   isConnected: false,
   messages: [],
   wsSubProtocols: "",
@@ -195,7 +195,7 @@ export const useRealtimeStore = create<RealtimeState>()(
             state.connectionInstances.set(protocol, eventSource);
           } else if (protocol === "socketio") {
             const socket = io(connection.url, {
-                path: connection.socketPath || "/socket.io",
+              path: connection.socketPath || "/socket.io",
               transports: ["websocket"], // ✅ avoid polling
             });
             socket.on("connect", () => {
@@ -334,9 +334,9 @@ export const useRealtimeStore = create<RealtimeState>()(
           Object.entries(state.connections).map(([key, conn]) => [
             key,
             { ...conn, isConnected: false, messages: [] },
-          ])
+          ]),
         ),
       }),
-    }
-  )
+    },
+  ),
 );
